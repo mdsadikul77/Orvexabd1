@@ -391,20 +391,6 @@ export function SellerDashboardPage({
     setTab('add');
   };
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-    try {
-      for (let i = 0; i < files.length; i++) {
-        const url = await uploadImage(files[i]);
-        setImages((prev) => [...prev, url]);
-      }
-      showToast('ছবি আপলোড সম্পন্ন হয়েছে।', 'success');
-    } catch (err: any) {
-      showToast(err.message, 'error');
-    }
-  };
-
   const handleAddImageUrl = () => {
     if (!imageUrlInput.trim()) return;
     setImages((prev) => [...prev, imageUrlInput.trim()]);
@@ -1422,34 +1408,26 @@ export function SellerDashboardPage({
                 )}
               </div>
 
-              {/* Multiple Images Upload + URL */}
+              {/* Image URL & Google Drive */}
               <div className="space-y-3">
                 <label className="block text-xs font-medium text-slate-300">
-                  পণ্যের ছবি (ফাইল আপলোড অথবা Image URL — একাধিক ছবি যোগ করা যাবে)
+                  পণ্যের ছবির লিংক (Image URL — একাধিক ছবি যোগ করা যাবে)
                 </label>
-                <div className="flex flex-wrap gap-2.5">
-                  <label className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-200 cursor-pointer">
-                    <Upload className="w-4 h-4 text-[#C8FA50]" />
-                    ডিভাইস থেকে ছবি আপলোড
-                    <input type="file" multiple accept="image/*" onChange={handleFileUpload} className="hidden" />
-                  </label>
-
-                  <div className="flex-1 min-w-[220px] flex gap-2">
-                    <input
-                      type="text"
-                      value={imageUrlInput}
-                      onChange={(e) => setImageUrlInput(e.target.value)}
-                      placeholder="https://... ছবির লিংক দিন"
-                      className="flex-1 px-3 py-2 text-xs bg-[#080A11] border border-white/15 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-[#C8FA50]"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddImageUrl}
-                      className="px-4 py-2 rounded-xl glow-purple-btn text-xs font-semibold shrink-0"
-                    >
-                      লিংক যোগ করুন
-                    </button>
-                  </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={imageUrlInput}
+                    onChange={(e) => setImageUrlInput(e.target.value)}
+                    placeholder="https://... ছবির ডিরেক্ট লিংক দিন (Imgur, Drive ইত্যাদি)"
+                    className="flex-1 px-3.5 py-2.5 text-xs bg-[#080A11] border border-white/15 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-[#C8FA50]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddImageUrl}
+                    className="px-5 py-2.5 rounded-xl glow-purple-btn text-xs font-semibold shrink-0"
+                  >
+                    লিংক যোগ করুন
+                  </button>
                 </div>
 
                 {images.length > 0 && (

@@ -3,6 +3,7 @@ import dns from 'dns/promises';
 import net from 'net';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import multer from 'multer';
+import { GoogleGenAI } from '@google/genai';
 import {
   SESSION_COOKIE_NAME,
   clearSessionCookie,
@@ -2768,6 +2769,53 @@ export function createApp(options: CreateAppOptions = {}) {
   );
 
   app.post(
+    '/api/conversations/miniai',
+    requireAuth,
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const user = req.user!;
+      const sellerId = 'user-miniai-bot';
+
+      const existing = await db.get<any>(
+        `SELECT * FROM conversations WHERE buyerId = ? AND sellerId = ? LIMIT 1`,
+        user.id,
+        sellerId
+      );
+
+      if (existing) {
+        res.json({ conversation: existing });
+        return;
+      }
+
+      const id = `conv-${crypto.randomUUID()}`;
+      const now = Date.now();
+      const welcomeText = 'আসসালামু আলাইকুম! আমি Orvexa MiNi Ai। আমাদের মার্কেটপ্লেস, ডেলিভারি চার্জ (ঢাকার ভেতরে ৭০ টাকা, বাইরে ১২০ টাকা), ক্যাশ অন ডেলিভারি বা যেকোনো পণ্য সম্পর্কে জানতে আমাকে যেকোনো প্রশ্ন করতে পারেন।';
+
+      await db.run(
+        `INSERT INTO conversations (id, buyerId, sellerId, productId, productName, productImage, productPrice, lastMessage, lastMessageAt, buyerUnread, sellerUnread)
+         VALUES (?, ?, ?, NULL, NULL, NULL, NULL, ?, ?, 1, 0)`,
+        id,
+        user.id,
+        sellerId,
+        welcomeText,
+        now
+      );
+
+      const welcomeMsgId = `msg-${crypto.randomUUID()}`;
+      await db.run(
+        `INSERT INTO messages (id, conversationId, senderId, text, createdAt) VALUES (?, ?, ?, ?, ?)`,
+        welcomeMsgId,
+        id,
+        sellerId,
+        welcomeText,
+        now
+      );
+
+      const created = await db.get(`SELECT * FROM conversations WHERE id = ?`, id);
+      res.status(201).json({ conversation: created });
+    })
+  );
+
+  app.post(
     '/api/conversations',
     requireAuth,
     asyncHandler(async (req: AuthedRequest, res) => {
@@ -2931,7 +2979,91 @@ export function createApp(options: CreateAppOptions = {}) {
         '/inbox'
       );
 
-      res.status(201).json({ message });
+      let aiMessageObj: any = null;
+      if (conv.sellerId === 'user-miniai-bot') {
+        try {
+          const ai = new GoogleGenAI();
+          const pastMsgs = await db.all<any>(
+            `SELECT senderId, text FROM messages WHERE conversationId = ? ORDER BY createdAt ASC LIMIT 20`,
+            id
+          );
+          const rawContents = pastMsgs.map((m) => ({
+            role: m.senderId === user.id ? 'user' : 'model',
+            parts: [{ text: m.text }],
+          }));
+
+          const contents: Array<{ role: string; parts: Array<{ text: string }> }> = [];
+          for (const c of rawContents) {
+            if (contents.length === 0) {
+              if (c.role === 'user') contents.push(c);
+            } else {
+              const lastRole = contents[contents.length - 1].role;
+              if (c.role !== lastRole) {
+                contents.push(c);
+              } else if (c.role === 'user') {
+                contents[contents.length - 1] = c;
+              }
+            }
+          }
+          while (contents.length > 0 && contents[contents.length - 1].role !== 'user') {
+            contents.pop();
+          }
+          if (contents.length === 0) {
+            contents.push({ role: 'user', parts: [{ text: cleanText }] });
+          }
+
+          const aiResp = await ai.models.generateContent({
+            model: 'gemini-3.5-flash-lite',
+            contents,
+            config: {
+              systemInstruction: 'You are "MiNi Ai", the friendly 24/7 customer support and AI assistant for Orvexa (a Bangladeshi multi-vendor e-commerce marketplace). You were created, built, and developed by TMX Zakir (TMX জাকির). If anyone asks who created you or built this app, proudly and clearly state that you were created and built by TMX Zakir. You can also share WhatsApp contact 01622922252 if needed. Answer user questions in polite, helpful Bangla. Inform them about delivery charges (70tk inside Dhaka, 120tk outside Dhaka), Cash on Delivery (COD), order status, and how to shop or contact sellers.',
+            },
+          });
+
+          const aiReplyText = aiResp.text || 'হ্যালো! আমি Orvexa MiNi Ai। আমাকে আমার ডেভেলপার TMX Zakir তৈরি করেছেন। আপনাকে কীভাবে সাহায্য করতে পারি?';
+          const aiMsgId = `msg-${crypto.randomUUID()}`;
+          const aiTime = Date.now();
+          await db.run(
+            `INSERT INTO messages (id, conversationId, senderId, text, createdAt) VALUES (?, ?, ?, ?, ?)`,
+            aiMsgId,
+            id,
+            'user-miniai-bot',
+            aiReplyText,
+            aiTime
+          );
+          await db.run(
+            `UPDATE conversations SET lastMessage = ?, lastMessageAt = ?, buyerUnread = 1 WHERE id = ?`,
+            aiReplyText,
+            aiTime,
+            id
+          );
+          aiMessageObj = { id: aiMsgId, conversationId: id, senderId: 'user-miniai-bot', text: aiReplyText, createdAt: aiTime };
+          pushToUser(user.id, { type: 'message:new', conversationId: id, message: aiMessageObj });
+        } catch (err) {
+          console.error('MiNi Ai error:', err);
+          const fallbackText = 'আসসালামু আলাইকুম! আমি Orvexa MiNi Ai। আমাকে আমার ডেভেলপার TMX Zakir তৈরি করেছেন। ডেলিভারি চার্জ (ঢাকার ভেতরে ৭০ টাকা, বাইরে ১২০ টাকা), ক্যাশ অন ডেলিভারি বা যেকোনো পণ্য নিয়ে আপনার কি জানতে ইচ্ছে করছে?';
+          const aiMsgId = `msg-${crypto.randomUUID()}`;
+          const aiTime = Date.now();
+          await db.run(
+            `INSERT INTO messages (id, conversationId, senderId, text, createdAt) VALUES (?, ?, ?, ?, ?)`,
+            aiMsgId,
+            id,
+            'user-miniai-bot',
+            fallbackText,
+            aiTime
+          );
+          await db.run(
+            `UPDATE conversations SET lastMessage = ?, lastMessageAt = ?, buyerUnread = 1 WHERE id = ?`,
+            fallbackText,
+            aiTime,
+            id
+          );
+          aiMessageObj = { id: aiMsgId, conversationId: id, senderId: 'user-miniai-bot', text: fallbackText, createdAt: aiTime };
+          pushToUser(user.id, { type: 'message:new', conversationId: id, message: aiMessageObj });
+        }
+      }
+
+      res.status(201).json({ message, aiMessage: aiMessageObj });
     })
   );
 

@@ -100,11 +100,20 @@ export function InboxPage({ initialConversationId = null, onOpenProductById }: I
     const textToSend = draft.trim();
     setDraft('');
     try {
-      const res = await apiFetch<{ message: ChatMessage }>(`/api/conversations/${selectedId}/messages`, {
+      const res = await apiFetch<{ message: ChatMessage; aiMessage?: ChatMessage }>(`/api/conversations/${selectedId}/messages`, {
         method: 'POST',
         body: JSON.stringify({ text: textToSend }),
       });
-      setMessages((prev) => (prev.some((m) => m.id === res.message.id) ? prev : [...prev, res.message]));
+      setMessages((prev) => {
+        const next = [...prev];
+        if (!next.some((m) => m.id === res.message.id)) {
+          next.push(res.message);
+        }
+        if (res.aiMessage && !next.some((m) => m.id === res.aiMessage!.id)) {
+          next.push(res.aiMessage);
+        }
+        return next;
+      });
       refreshUserData();
     } catch (err: any) {
       setDraft(textToSend);
@@ -115,19 +124,35 @@ export function InboxPage({ initialConversationId = null, onOpenProductById }: I
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-      <div className="glass-card rounded-3xl overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[540px] max-h-[78vh] shadow-[0_24px_60px_rgba(0,0,0,0.45)]">
+    <div className="max-w-7xl mx-auto px-2 sm:px-6 py-2 sm:py-3 h-[calc(100vh-80px)] sm:h-[calc(100vh-90px)] flex flex-col overflow-hidden">
+      <div className="glass-card rounded-2xl sm:rounded-3xl overflow-hidden grid grid-cols-1 md:grid-cols-12 flex-1 shadow-[0_24px_60px_rgba(0,0,0,0.45)] h-full">
         {/* Left: Conversation List */}
         <div
-          className={`md:col-span-4 border-b md:border-b-0 md:border-r border-white/10 flex flex-col overflow-hidden bg-[#0A0D16]/85 ${
+          className={`md:col-span-4 border-b md:border-b-0 md:border-r border-white/10 flex flex-col h-full overflow-hidden bg-[#0A0D16]/85 ${
             selectedId ? 'hidden md:flex' : 'flex'
           }`}
         >
-          <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+          <div className="px-5 py-4 border-b border-white/10 flex flex-col gap-2.5">
             <h1 className="text-base font-bold text-white flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[#C8FA50]" />
               মেসেজ ইনবক্স ({conversations.length})
             </h1>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const res = await apiFetch<{ conversation: Conversation }>('/api/conversations/miniai', { method: 'POST' });
+                  setSelectedId(res.conversation.id);
+                  refreshUserData();
+                } catch (err: any) {
+                  showToast(err.message || 'MiNi Ai চ্যাট শুরু করা যায়নি।', 'error');
+                }
+              }}
+              className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-purple-600/25 via-[#C8FA50]/15 to-purple-600/25 border border-purple-400/40 hover:border-[#C8FA50] flex items-center justify-center gap-2 text-xs font-bold text-[#C8FA50] transition-all shadow-[0_4px_16px_rgba(200,250,80,0.12)]"
+            >
+              <Sparkles className="w-4 h-4 text-[#C8FA50]" />
+              <span>🤖 MiNi Ai-এর সাথে চ্যাট করুন</span>
+            </button>
           </div>
 
           <div className="flex-1 overflow-y-auto divide-y divide-white/5">
@@ -191,7 +216,7 @@ export function InboxPage({ initialConversationId = null, onOpenProductById }: I
         </div>
 
         {/* Right: Active Chat Thread */}
-        <div className={`md:col-span-8 flex flex-col overflow-hidden bg-[#07090F] ${selectedId ? 'flex' : 'hidden md:flex'}`}>
+        <div className={`md:col-span-8 flex flex-col h-full overflow-hidden bg-[#07090F] ${selectedId ? 'flex' : 'hidden md:flex'}`}>
           {!activeConv ? (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-500">
               <MessageSquare className="w-10 h-10 mb-3 text-purple-400/60" />

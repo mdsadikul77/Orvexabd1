@@ -22,6 +22,24 @@ export async function seedInitialData() {
     );
   }
 
+  // 1.5. Ensure MiNi Ai bot account exists
+  const existingAiBot = await db.get(`SELECT id FROM users WHERE id = 'user-miniai-bot' LIMIT 1`);
+  if (!existingAiBot) {
+    const demoSellerPass = hashPassword(crypto.randomBytes(16).toString('hex'));
+    await db.run(
+      `INSERT OR IGNORE INTO users (id, fullName, username, emailOrPhone, passwordHash, role, shopName, shopDescription, status, createdAt)
+       VALUES (?, ?, ?, ?, ?, 'seller', ?, ?, 'active', ?)`,
+      'user-miniai-bot',
+      '🤖 MiNi Ai (কাস্টমার সাপোর্ট)',
+      'miniai',
+      'miniai@orvexa.com',
+      demoSellerPass,
+      'Orvexa AI Assistant',
+      'আপনার যেকোনো প্রশ্নের উত্তর দিতে এবং অর্ডার সংক্রান্ত সহায়তা করতে ২৪/৭ সক্রিয় এআই সহকারী।',
+      now
+    );
+  }
+
   // 2. Seed categories & initial catalog only once if categories table is empty
   const catRow = await db.get<{ cnt: number }>(`SELECT COUNT(*) as cnt FROM categories`);
   const catCount = Number(catRow?.cnt || 0);
@@ -233,6 +251,14 @@ export async function seedInitialData() {
       emailOrPhone: 'hello@pureliving.bd',
       shopName: 'পিওর লিভিং স্টোর',
       shopDescription: 'হোম ডেকোর, স্কিনকেয়ার, অর্গানিক মধু ও গ্রোসারি পণ্যের নির্ভরযোগ্য শপ।',
+    },
+    {
+      id: 'user-miniai-bot',
+      fullName: '🤖 MiNi Ai (কাস্টমার সাপোর্ট)',
+      username: 'miniai',
+      emailOrPhone: 'miniai@orvexa.com',
+      shopName: 'Orvexa AI Assistant',
+      shopDescription: 'আপনার যেকোনো প্রশ্নের উত্তর দিতে এবং অর্ডার সংক্রান্ত সহায়তা করতে ২৪/৭ সক্রিয় এআই সহকারী।',
     },
   ];
 

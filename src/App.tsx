@@ -579,7 +579,7 @@ function MarketplaceShell() {
         {view === 'admin' && <AdminDashboardPage onBack={() => goBack('home')} />}
       </main>
 
-      <Footer onNavigate={navigate} onOpenCustomPage={openCustomPage} />
+      {view !== 'inbox' && <Footer onNavigate={navigate} onOpenCustomPage={openCustomPage} />}
 
       <AuthModal />
       <ShareModal product={shareProduct} onClose={() => setShareProduct(null)} />
